@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchEvidence, fetchEvidenceRuns } from '../api'
+import { fetchEvidence, fetchEvidenceSource } from '../api'
 import type {
   EvidenceComparison,
   EvidenceDemo,
@@ -55,21 +55,29 @@ export function EvidencePage() {
   const [data, setData] = useState<EvidencePayload | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [staticMode, setStaticMode] = useState(false)
+  const [snapshotAt, setSnapshotAt] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    fetchEvidenceRuns()
-      .then((list) => {
+    fetchEvidenceSource()
+      .then((source) => {
         if (cancelled) return
-        setRuns(list)
-        if (list.length === 0) {
+        setRuns(source.runs)
+        setStaticMode(source.static)
+        setSnapshotAt(source.generatedAt)
+        if (source.runs.length === 0) {
           setError('artifacts/runs/ 下没有可展示的 dev 完整 run')
           setLoading(false)
           return
         }
-        const first = list[0].run_id
+        const first = source.runs[0].run_id
         setRunId(first)
-        setBaselineId(pickBaseline(list, first))
+        setBaselineId(
+          source.static
+            ? source.runs[0].baseline_run_id ?? ''
+            : pickBaseline(source.runs, first),
+        )
       })
       .catch((reason) => {
         if (cancelled) return
@@ -80,6 +88,18 @@ export function EvidencePage() {
       cancelled = true
     }
   }, [])
+
+  const selectRun = (next: string) => {
+    setRunId(next)
+    const run = runs.find((item) => item.run_id === next)
+    setBaselineId(staticMode ? run?.baseline_run_id ?? '' : pickBaseline(runs, next))
+  }
+
+  const baselineOptions = staticMode
+    ? runs.filter((run) => run.run_id === baselineId)
+    : runs.filter((run) => run.run_id !== runId)
+  const orphanBaseline =
+    staticMode && baselineId !== '' && !runs.some((run) => run.run_id === baselineId)
 
   useEffect(() => {
     if (!runId) return
@@ -132,11 +152,7 @@ export function EvidencePage() {
           当前 run
           <select
             value={runId}
-            onChange={(event) => {
-              const next = event.target.value
-              setRunId(next)
-              setBaselineId(pickBaseline(runs, next))
-            }}
+            onChange={(event) => selectRun(event.target.value)}
           >
             {runs.map((run) => (
               <option value={run.run_id} key={run.run_id}>
@@ -149,13 +165,14 @@ export function EvidencePage() {
           对比基线
           <select value={baselineId} onChange={(event) => setBaselineId(event.target.value)}>
             <option value="">（不对比）</option>
-            {runs
-              .filter((run) => run.run_id !== runId)
-              .map((run) => (
-                <option value={run.run_id} key={run.run_id}>
-                  {run.run_id} · {run.stage} · EX {run.ex}/{run.total}
-                </option>
-              ))}
+            {orphanBaseline && (
+              <option value={baselineId}>{baselineId} · 快照基线</option>
+            )}
+            {baselineOptions.map((run) => (
+              <option value={run.run_id} key={run.run_id}>
+                {run.run_id} · {run.stage} · EX {run.ex}/{run.total}
+              </option>
+            ))}
           </select>
         </label>
         {data?.run && (
@@ -163,6 +180,11 @@ export function EvidencePage() {
             模型 {text(data.run.model)} · seed {text(data.run.seed)} · 温度{' '}
             {text(data.run.temperature)} · {text(data.run.split)} /{' '}
             {text(data.run.sample_count)} 条
+          </div>
+        )}
+        {staticMode && (
+          <div className="controls-meta">
+            静态快照 · 导出 {text(snapshotAt)} · 数据不会自动更新，新 run 需重新导出
           </div>
         )}
       </section>

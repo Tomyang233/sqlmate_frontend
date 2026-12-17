@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { streamAnswer, streamAsk } from './api'
+import { evidenceStaticBuild, fetchMeta, streamAnswer, streamAsk } from './api'
 import { AssistantMessage } from './components/AssistantMessage'
 import { EvidencePage } from './components/EvidencePage'
 import type {
   AssistantData,
   ClarificationOption,
   ClarificationPayload,
+  MetaPayload,
   StreamEvent,
 } from './types'
 
@@ -50,6 +51,7 @@ function errorMessage(error: unknown): string {
 }
 
 export default function App() {
+  const staticSite = evidenceStaticBuild()
   const [items, setItems] = useState<ChatItem[]>([])
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_KEY),
@@ -58,7 +60,22 @@ export default function App() {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [route, setRoute] = useState<Route>(() => routeFromHash())
+  const [meta, setMeta] = useState<MetaPayload | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let alive = true
+    fetchMeta()
+      .then((payload) => {
+        if (alive) setMeta(payload)
+      })
+      .catch(() => {
+        // 元信息拉取失败不阻断会话；页面只是不显示数据集口径提示
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     const onHashChange = () => setRoute(routeFromHash())
@@ -135,7 +152,7 @@ export default function App() {
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const question = draft.trim()
-    if (!question || busy) return
+    if (!question || busy || staticSite) return
     setDraft('')
     setBusy(true)
     setItems((prev) => [...prev, { kind: 'user', id: newId(), text: question }])
@@ -194,8 +211,21 @@ export default function App() {
               </a>
             </nav>
           </div>
+          {meta?.demo_trimmed && (
+            <div className="boundary">
+              <span className="boundary-tag">演示数据</span>
+              {meta.note}
+              {meta.snapshot_id ? `（快照 ${meta.snapshot_id}）` : ''}
+            </div>
+          )}
           {route === 'chat' && (
             <>
+              {staticSite && (
+                <div className="boundary">
+                  <span className="boundary-tag">静态证据站</span>
+                  当前站点只托管只读证据页；交互 Demo 需在本地一键启动，或用面试窗口的临时隧道地址打开。
+                </div>
+              )}
               <div className="boundary">
                 <span className="boundary-tag">边界声明</span>
                 当前仅接入 Olist 公开数据集，只能回答该数据集范围内的问题；SQL 与结论由模型生成，可能有误，不作为业务结论。
@@ -241,8 +271,12 @@ export default function App() {
               <textarea
                 value={draft}
                 rows={1}
-                placeholder="用中文提问，Enter 发送，Shift+Enter 换行"
-                disabled={busy}
+                placeholder={
+                  staticSite
+                    ? '静态证据站不提供交互；请用本地一键启动或面试窗口的隧道地址'
+                    : '用中文提问，Enter 发送，Shift+Enter 换行'
+                }
+                disabled={busy || staticSite}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {
@@ -262,7 +296,11 @@ export default function App() {
                   />
                 </label>
                 <span className="hint">仅用于演示「我的数据」类问题</span>
-                <button className="send" type="submit" disabled={busy || !draft.trim()}>
+                <button
+                  className="send"
+                  type="submit"
+                  disabled={busy || staticSite || !draft.trim()}
+                >
                   发送
                 </button>
               </div>

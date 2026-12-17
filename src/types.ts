@@ -7,6 +7,12 @@ export type Phase =
   | 'FIXING'
   | 'FINISHED'
 
+export interface MetaPayload {
+  demo_trimmed: boolean | null
+  snapshot_id: string | null
+  note: string
+}
+
 export interface ClarificationOption {
   id: string
   label: string
@@ -118,6 +124,14 @@ export interface RunOption {
   ex_rate: number | null
   clarify_enabled: boolean
   repair_enabled: boolean
+  /** 静态快照预配的对比基线；在线接口不返回。 */
+  baseline_run_id?: string | null
+}
+
+export interface EvidenceIndex {
+  generated_at: string
+  source: { artifacts_dir: string; run_count: number }
+  runs: RunOption[]
 }
 
 export interface EvidenceRunMeta {

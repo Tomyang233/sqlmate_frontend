@@ -1,6 +1,20 @@
-import type { EvidencePayload, RunOption, StreamEvent } from './types'
+import type { EvidenceIndex, EvidencePayload, MetaPayload, RunOption, StreamEvent } from './types'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+const STATIC_BUILD = (import.meta.env.VITE_EVIDENCE_STATIC as string | undefined) === '1'
+const EVIDENCE_BASE = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/evidence`
+
+export interface EvidenceSource {
+  runs: RunOption[]
+  generatedAt: string | null
+  static: boolean
+}
+
+let staticEvidence = STATIC_BUILD
+
+export function evidenceStaticBuild(): boolean {
+  return STATIC_BUILD
+}
 
 interface AskBody {
   question: string
@@ -22,12 +36,38 @@ export function streamAnswer(body: AnswerBody, onEvent: (event: StreamEvent) => 
   return stream('/api/answer', body, onEvent, signal)
 }
 
-export async function fetchEvidenceRuns(): Promise<RunOption[]> {
-  const body = await getJson<{ runs: RunOption[] }>('/api/evidence/runs')
-  return body.runs
+export async function fetchEvidenceSource(): Promise<EvidenceSource> {
+  if (!staticEvidence) {
+    try {
+      const body = await getJson<{ runs: RunOption[] }>('/api/evidence/runs')
+      return { runs: body.runs, generatedAt: null, static: false }
+    } catch (error) {
+      // 静态托管或后端不可用时回退到导出快照；快照缺失时把两条错误都带上。
+      staticEvidence = true
+      try {
+        const index = await getJson<EvidenceIndex>(`${EVIDENCE_BASE}/index.json`)
+        return { runs: index.runs, generatedAt: index.generated_at, static: true }
+      } catch {
+        throw new Error(
+          `${error instanceof Error ? error.message : String(error)}；` +
+            '本地也没有静态证据快照，先运行 scripts/export_evidence.py 导出',
+        )
+      }
+    }
+  }
+  const index = await getJson<EvidenceIndex>(`${EVIDENCE_BASE}/index.json`)
+  return { runs: index.runs, generatedAt: index.generated_at, static: true }
+}
+
+export function fetchMeta(): Promise<MetaPayload> {
+  return getJson<MetaPayload>('/api/meta')
 }
 
 export function fetchEvidence(runId: string, baselineRunId: string | null): Promise<EvidencePayload> {
+  if (staticEvidence) {
+    const name = baselineRunId ? `${runId}__vs__${baselineRunId}` : runId
+    return getJson<EvidencePayload>(`${EVIDENCE_BASE}/runs/${name}.json`)
+  }
   const params = new URLSearchParams({ run_id: runId })
   if (baselineRunId) params.set('baseline_run_id', baselineRunId)
   return getJson<EvidencePayload>(`/api/evidence?${params.toString()}`)
