@@ -11,6 +11,8 @@ export interface MetaPayload {
   demo_trimmed: boolean | null
   snapshot_id: string | null
   note: string
+  /** 服务端是否启用跨请求会话恢复（阶段 7.3 图入口）；缺省视为 false。 */
+  session_persistent?: boolean
 }
 
 export interface ClarificationOption {

@@ -1,4 +1,5 @@
 import type { EvidenceIndex, EvidencePayload, MetaPayload, RunOption, StreamEvent } from './types'
+import { captureError, newRequestId } from './telemetry'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 const STATIC_BUILD = (import.meta.env.VITE_EVIDENCE_STATIC as string | undefined) === '1'
@@ -74,7 +75,10 @@ export function fetchEvidence(runId: string, baselineRunId: string | null): Prom
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`)
+  const requestId = newRequestId()
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { 'X-Request-ID': requestId },
+  })
   if (!response.ok) {
     let detail = `HTTP ${response.status}`
     try {
@@ -83,6 +87,7 @@ async function getJson<T>(path: string): Promise<T> {
     } catch {
       // 非 JSON 响应：保留状态码
     }
+    captureError(new Error(detail), requestId)
     throw new Error(detail)
   }
   return (await response.json()) as T
@@ -94,13 +99,15 @@ async function stream(
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  const requestId = newRequestId()
   const response = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Request-ID': requestId },
     body: JSON.stringify(body),
     signal,
   })
   if (!response.ok || !response.body) {
+    captureError(new Error(`HTTP ${response.status}`), requestId)
     throw new Error(`HTTP ${response.status}`)
   }
   const reader = response.body.getReader()
