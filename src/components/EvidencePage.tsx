@@ -152,6 +152,7 @@ export function EvidencePage() {
           当前 run
           <select
             value={runId}
+            title={runId}
             onChange={(event) => selectRun(event.target.value)}
           >
             {runs.map((run) => (
@@ -163,7 +164,11 @@ export function EvidencePage() {
         </label>
         <label>
           对比基线
-          <select value={baselineId} onChange={(event) => setBaselineId(event.target.value)}>
+          <select
+            value={baselineId}
+            title={baselineId}
+            onChange={(event) => setBaselineId(event.target.value)}
+          >
             <option value="">（不对比）</option>
             {orphanBaseline && (
               <option value={baselineId}>{baselineId} · 快照基线</option>

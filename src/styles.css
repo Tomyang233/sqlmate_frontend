@@ -551,6 +551,7 @@ table.result td.num {
   font-size: 12px;
   color: var(--muted);
   flex: 1 1 320px;
+  min-width: 0;
 }
 
 .evidence-controls select {
@@ -561,7 +562,11 @@ table.result td.num {
   padding: 6px 8px;
   background: #fff;
   color: var(--text);
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .controls-meta {
